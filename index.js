@@ -19,7 +19,8 @@ const whitelist = [
   'https://app-proyecto.netlify.app',  // ✅ URL correcta de Netlify
   'http://txemaserrano.com',
   'https://txemaserrano.com',
-  'http://localhost:5173' // para desarrollo local
+  'http://localhost:5173', // para desarrollo local
+  'http://localhost:3000'
 ];
 
 const corsOptions = {

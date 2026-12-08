@@ -1,6 +1,7 @@
 import Usuario from "../models/Usuario.js";
 import generarId from "../helpers/generarId.js";
 import generarJWT from "../helpers/generarJWT.js";
+import { OAuth2Client } from "google-auth-library";
 import { emailRegistro, emailOlvidePassword } from "../helpers/email.js";
 
 const registrar = async (req, res) => {
@@ -60,6 +61,58 @@ const autenticar = async (req, res) => {
   } else {
     const error = new Error("El Password es Incorrecto");
     return res.status(403).json({ msg: error.message });
+  }
+};
+
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+
+const autenticarGoogle = async (req, res) => {
+  const { credential } = req.body;
+
+  if (!credential) {
+    return res.status(400).json({ msg: "Falta el token de Google" });
+  }
+
+  try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+    const { email, name, email_verified } = ticket.getPayload();
+
+    if (!email_verified) {
+      return res
+        .status(403)
+        .json({ msg: "El email de tu cuenta de Google no está verificado" });
+    }
+
+    let usuario = await Usuario.findOne({ email });
+
+    if (!usuario) {
+      // El modelo exige password: se crea una aleatoria que nadie conoce
+      usuario = new Usuario({
+        nombre: name,
+        email,
+        password: generarId() + generarId(),
+        confirmado: true,
+      });
+      await usuario.save();
+    } else if (!usuario.confirmado) {
+      // Google ya ha verificado el email, así que se puede confirmar
+      usuario.confirmado = true;
+      usuario.token = "";
+      await usuario.save();
+    }
+
+    res.json({
+      _id: usuario._id,
+      nombre: usuario.nombre,
+      email: usuario.email,
+      token: generarJWT(usuario._id),
+    });
+  } catch (error) {
+    console.log(error);
+    res.status(401).json({ msg: "No se pudo validar la cuenta de Google" });
   }
 };
 
@@ -149,6 +202,7 @@ const perfil = async (req, res) => {
 export {
   registrar,
   autenticar,
+  autenticarGoogle,
   confirmar,
   olvidePassword,
   comprobarToken,
